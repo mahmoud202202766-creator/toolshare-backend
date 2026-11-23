@@ -1,6 +1,7 @@
 const users = require("../data/users");
+const bcrypt = require("bcrypt");
 
-const registerUser = (userData) => {
+const registerUser = async (userData) => {
   if (
     !userData.name ||
     !userData.name.trim() ||
@@ -31,6 +32,8 @@ const registerUser = (userData) => {
     };
   }
   userData.email = normalizedEmail;
+  const hashedPassword = await bcrypt.hash(userData.password, 10);
+  userData.password = hashedPassword;
   users.push(userData);
   const { name, email } = userData;
 

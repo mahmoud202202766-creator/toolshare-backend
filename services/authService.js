@@ -1,13 +1,36 @@
 const users = require("../data/users");
 
 const registerUser = (userData) => {
-  const existingUser = users.find((user) => user.email === userData.email);
+  if (
+    !userData.name ||
+    !userData.name.trim() ||
+    !userData.email ||
+    !userData.email.trim() ||
+    !userData.password ||
+    !userData.password.trim()
+  ) {
+    return {
+      success: false,
+      message: "All fields are required",
+    };
+  }
+
+  const normalizedEmail = userData.email.trim().toLowerCase();
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailPattern.test(normalizedEmail)) {
+    return {
+      success: false,
+      message: "Invalid email format",
+    };
+  }
+  const existingUser = users.find((user) => user.email === normalizedEmail);
   if (existingUser) {
     return {
       success: false,
       message: "Email already exists",
     };
   }
+  userData.email = normalizedEmail;
   users.push(userData);
   const { name, email } = userData;
 

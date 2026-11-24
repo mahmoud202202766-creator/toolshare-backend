@@ -34,13 +34,16 @@ const registerUser = async (userData) => {
   userData.email = normalizedEmail;
   const hashedPassword = await bcrypt.hash(userData.password, 10);
   userData.password = hashedPassword;
+  const id = users.length + 1;
+  userData.id = id;
   users.push(userData);
+  console.log(users);
   const { name, email } = userData;
 
   return {
     success: true,
     message: "User registered successfully",
-    user: { name, email },
+    user: { id, name, email },
   };
 };
 

@@ -15,8 +15,16 @@ const createTool = (toolData, ownerId) => {
   return newTool;
 };
 
-const getAllTools = () => {
-  return tools;
+const getAllTools = (search, category, minPrice, maxPrice) => {
+  const result = tools.filter((tool) => {
+    return (
+      (!search || tool.title.toLowerCase().includes(search.toLowerCase())) &&
+      (!category || tool.category.toLowerCase() === category.toLowerCase()) &&
+      (!minPrice || tool.pricePerDay >= Number(minPrice)) &&
+      (!maxPrice || tool.pricePerDay <= Number(maxPrice))
+    );
+  });
+  return result;
 };
 
 const getTool = (reqParams) => {

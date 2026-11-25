@@ -39,7 +39,27 @@ const createTool = (req, res) => {
 };
 
 const getAllTools = (req, res) => {
-  const tools = getAllToolsService();
+  const { minPrice, maxPrice } = req.query;
+
+  if (
+    (minPrice !== undefined &&
+      (!Number.isFinite(Number(minPrice)) || Number(minPrice) <= 0)) ||
+    (maxPrice !== undefined &&
+      (!Number.isFinite(Number(maxPrice)) || Number(maxPrice) <= 0))
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid price filter",
+    });
+  }
+
+  const tools = getAllToolsService(
+    req.query.search,
+    req.query.category,
+    minPrice,
+    maxPrice,
+  );
+
   return res.status(200).json({
     success: true,
     tools: tools,

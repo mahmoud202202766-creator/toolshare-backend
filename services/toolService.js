@@ -15,4 +15,54 @@ const createTool = (toolData, ownerId) => {
   return newTool;
 };
 
-module.exports = { createTool };
+const getAllTools = () => {
+  return tools;
+};
+
+const getTool = (reqParams) => {
+  const id = Number(reqParams.id);
+  const tool = tools.find((tool) => tool.id === id);
+  return tool;
+};
+
+const getMyTools = (userId) => {
+  const ownerTools = tools.filter((tool) => tool.ownerId === userId);
+  return ownerTools;
+};
+
+const updateTool = (toolId, userId, toolData) => {
+  const id = Number(toolId);
+  const tool = tools.find((tool) => tool.id === id);
+  if (!tool) {
+    return null;
+  }
+  if (tool.ownerId !== userId) {
+    return false;
+  }
+  tool.title = toolData.title.trim();
+  tool.description = toolData.description.trim();
+  tool.category = toolData.category.trim();
+  tool.pricePerDay = toolData.pricePerDay;
+  tool.images = toolData.images ?? [];
+  return tool;
+};
+const updateToolActive = (toolId, activeState, userId) => {
+  const id = Number(toolId);
+  const tool = tools.find((tool) => tool.id === id);
+  if (!tool) {
+    return null;
+  }
+  if (tool.ownerId !== userId) {
+    return false;
+  }
+  tool.isActive = activeState;
+  return tool;
+};
+module.exports = {
+  createTool,
+  getAllTools,
+  getTool,
+  getMyTools,
+  updateTool,
+  updateToolActive,
+};

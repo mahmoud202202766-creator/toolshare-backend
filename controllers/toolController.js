@@ -1,3 +1,4 @@
+const tools = require("../data/tools");
 const {
   createTool: createToolService,
   getAllTools: getAllToolsService,
@@ -5,6 +6,7 @@ const {
   getMyTools: getMyToolsService,
   updateTool: updateToolService,
   updateToolActive: updateToolActiveService,
+  deleteTool: deleteToolService,
 } = require("../services/toolService");
 
 const createTool = (req, res) => {
@@ -141,6 +143,26 @@ const updateToolActive = (req, res) => {
     tool: tool,
   });
 };
+
+const deleteTool = (req, res) => {
+  const updatedTools = deleteToolService(req.params.id, req.user.id);
+  if (updatedTools === null) {
+    return res.status(404).json({
+      success: false,
+      message: "tool not found",
+    });
+  }
+  if (updatedTools === false) {
+    return res.status(403).json({
+      success: false,
+      message: "tool not yours",
+    });
+  }
+  return res.status(200).json({
+    success: true,
+    tools: updatedTools,
+  });
+};
 module.exports = {
   createTool,
   getAllTools,
@@ -148,4 +170,5 @@ module.exports = {
   getMyTools,
   updateTool,
   updateToolActive,
+  deleteTool,
 };

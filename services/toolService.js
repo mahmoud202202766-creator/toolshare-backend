@@ -58,6 +58,20 @@ const updateToolActive = (toolId, activeState, userId) => {
   tool.isActive = activeState;
   return tool;
 };
+
+const deleteTool = (toolId, userId) => {
+  const id = Number(toolId);
+  const index = tools.findIndex((tool) => tool.id === id);
+  if (index === -1) {
+    return null;
+  }
+  const tool = tools[index];
+  if (tool.ownerId !== userId) {
+    return false;
+  }
+  tools.splice(index, 1);
+  return tool;
+};
 module.exports = {
   createTool,
   getAllTools,
@@ -65,4 +79,5 @@ module.exports = {
   getMyTools,
   updateTool,
   updateToolActive,
+  deleteTool,
 };

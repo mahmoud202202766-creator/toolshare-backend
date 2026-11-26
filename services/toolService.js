@@ -15,7 +15,15 @@ const createTool = (toolData, ownerId) => {
   return newTool;
 };
 
-const getAllTools = (search, category, minPrice, maxPrice) => {
+const getAllTools = (
+  search,
+  category,
+  minPrice,
+  maxPrice,
+  sort,
+  page = 1,
+  limit = 10,
+) => {
   const result = tools.filter((tool) => {
     return (
       (!search || tool.title.toLowerCase().includes(search.toLowerCase())) &&
@@ -24,7 +32,17 @@ const getAllTools = (search, category, minPrice, maxPrice) => {
       (!maxPrice || tool.pricePerDay <= Number(maxPrice))
     );
   });
-  return result;
+  if (sort === "asc") {
+    result.sort((a, b) => a.pricePerDay - b.pricePerDay);
+  }
+  if (sort === "desc") {
+    result.sort((a, b) => b.pricePerDay - a.pricePerDay);
+  }
+  const currentPage = Number(page);
+  const itemsPerPage = Number(limit);
+  const start = (currentPage - 1) * itemsPerPage;
+  const end = start + itemsPerPage;
+  return result.slice(start, end);
 };
 
 const getTool = (reqParams) => {

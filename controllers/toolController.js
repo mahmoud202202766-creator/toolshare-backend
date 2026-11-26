@@ -39,17 +39,21 @@ const createTool = (req, res) => {
 };
 
 const getAllTools = (req, res) => {
-  const { minPrice, maxPrice } = req.query;
+  const { minPrice, maxPrice, page, limit } = req.query;
 
   if (
     (minPrice !== undefined &&
       (!Number.isFinite(Number(minPrice)) || Number(minPrice) <= 0)) ||
     (maxPrice !== undefined &&
-      (!Number.isFinite(Number(maxPrice)) || Number(maxPrice) <= 0))
+      (!Number.isFinite(Number(maxPrice)) || Number(maxPrice) <= 0)) ||
+    (page !== undefined &&
+      (!Number.isInteger(Number(page)) || Number(page) <= 0)) ||
+    (limit !== undefined &&
+      (!Number.isInteger(Number(limit)) || Number(limit) <= 0))
   ) {
     return res.status(400).json({
       success: false,
-      message: "Invalid price filter",
+      message: "Invalid query parameters",
     });
   }
 
@@ -58,6 +62,9 @@ const getAllTools = (req, res) => {
     req.query.category,
     minPrice,
     maxPrice,
+    req.query.sort,
+    page,
+    limit,
   );
 
   return res.status(200).json({
@@ -65,7 +72,6 @@ const getAllTools = (req, res) => {
     tools: tools,
   });
 };
-
 const getTool = (req, res) => {
   const tool = getToolService(req.params);
   if (!tool) {

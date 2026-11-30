@@ -3,6 +3,7 @@ const cors = require("cors");
 const authRoutes = require("./routes/authRoutes");
 const toolRoutes = require("./routes/toolRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
+const reviewRoutes = require("./routes/reviewRoutes");
 const app = express();
 
 app.use(cors());
@@ -17,4 +18,5 @@ app.get("/", (req, res) => {
 app.use("/auth", authRoutes);
 app.use("/tools", toolRoutes);
 app.use("/bookings", bookingRoutes);
+app.use("/reviews", reviewRoutes);
 module.exports = app;

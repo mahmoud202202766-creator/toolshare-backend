@@ -3,7 +3,10 @@ const users = require("../data/users");
 const router = express.Router();
 const handleRegister = require("../controllers/authController.js");
 const handleLogin = require("../controllers/loginController.js");
+const { handleRefreshToken } = require("../controllers/refreshTokenController");
+const handleLogout = require("../controllers/logoutController.js");
 const verifyToken = require("../middleware/verifyToken");
+
 router.post("/register", handleRegister);
 router.post("/login", handleLogin);
 router.get("/me", verifyToken, (req, res) => {
@@ -22,4 +25,6 @@ router.get("/me", verifyToken, (req, res) => {
     email: user.email,
   });
 });
+router.post("/refresh", handleRefreshToken);
+router.post("/logout", handleLogout);
 module.exports = router;

@@ -1,6 +1,7 @@
 const users = require("../data/users");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const refreshTokens = require("../data/refreshTokens");
 
 const loginUser = async (userData) => {
   if (
@@ -34,13 +35,25 @@ const loginUser = async (userData) => {
       message: "Invalid email or password",
     };
   }
-  const token = jwt.sign({ id: existingUser.id }, process.env.JWT_SECRET, {
-    expiresIn: "1d",
-  });
+  const accessToken = jwt.sign(
+    { id: existingUser.id },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: "15m",
+    },
+  );
+
+  const refreshToken = jwt.sign(
+    { id: existingUser.id },
+    process.env.REFRESH_TOKEN_SECRET,
+    { expiresIn: "7d" },
+  );
+  refreshTokens.push(refreshToken);
   return {
     success: true,
     message: "Login successful",
-    token,
+    accessToken: accessToken,
+    refreshToken: refreshToken,
     user: {
       id: existingUser.id,
       name: existingUser.name,

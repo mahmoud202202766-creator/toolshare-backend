@@ -5,6 +5,8 @@ const toolRoutes = require("./routes/toolRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
 const reviewRoutes = require("./routes/reviewRoutes");
 const dashboardRoutes = require("./routes/dashboardRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
+const paymentRoutes = require("./routes/paymentRoutes");
 const app = express();
 
 app.use(cors());
@@ -21,4 +23,6 @@ app.use("/tools", toolRoutes);
 app.use("/bookings", bookingRoutes);
 app.use("/reviews", reviewRoutes);
 app.use("/owner/dashboard", dashboardRoutes);
+app.use("/notifications", notificationRoutes);
+app.use("/payments", paymentRoutes);
 module.exports = app;

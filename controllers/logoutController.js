@@ -1,18 +1,32 @@
+
 const logoutUser = require("../services/logoutService");
 
 const handleLogout = (req, res) => {
-  const { refreshToken } = req.body;
-  if (!refreshToken) {
-    return res.status(400).json({
+  try {
+    const { refreshToken } = req.body;
+
+    if (!refreshToken || typeof refreshToken !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Valid refresh token is required",
+      });
+    }
+
+    const result = logoutUser(refreshToken);
+
+    if (result.success) {
+      return res.status(200).json(result);
+    }
+
+    return res.status(result.status || 401).json(result);
+  } catch (error) {
+    console.error("Logout controller error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: "Refresh token is required",
+      message: "Internal server error",
     });
   }
-  const result = logoutUser(refreshToken);
-  if (result.success) {
-    return res.status(200).json(result);
-  } else {
-    return res.status(401).json(result);
-  }
 };
+
 module.exports = handleLogout;

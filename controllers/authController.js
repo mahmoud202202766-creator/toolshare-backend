@@ -1,11 +1,23 @@
 const registerUser = require("../services/authService");
 
 const handleRegister = async (req, res) => {
-  const result = await registerUser(req.body);
-  if (result.success) {
-    return res.status(201).json(result);
-  } else {
-    return res.status(409).json(result);
+  try {
+    const result = await registerUser(req.body);
+
+    if (result.success) {
+      return res.status(201).json(result);
+    }
+
+    const status = result.status || 400;
+
+    return res.status(status).json(result);
+  } catch (error) {
+    console.error("Register controller error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
   }
 };
 

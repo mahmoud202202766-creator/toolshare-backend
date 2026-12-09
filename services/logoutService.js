@@ -1,15 +1,24 @@
 const refreshTokens = require("../data/refreshTokens");
 
 const logoutUser = (token) => {
-  const result = refreshTokens.includes(token);
-  if (!result) {
+  if (typeof token !== "string" || !token.trim()) {
+    return {
+      success: false,
+      message: "Refresh token is required",
+    };
+  }
+
+  const index = refreshTokens.indexOf(token);
+
+  if (index === -1) {
     return {
       success: false,
       message: "Invalid refresh token",
     };
   }
-  const index = refreshTokens.indexOf(token);
+
   refreshTokens.splice(index, 1);
+
   return {
     success: true,
     message: "Logout successful",

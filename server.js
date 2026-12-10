@@ -3,19 +3,28 @@ require("dotenv").config();
 const app = require("./app");
 const connectDB = require("./config/db");
 
-const PORT = process.env.PORT || 5000;
+let dbConnection;
 
-const startServer = async () => {
-  try {
-    await connectDB();
-
-    app.listen(PORT, "0.0.0.0", () => {
-      console.log(`Server running on port ${PORT}`);
+const connectDatabase = async () => {
+  if (!dbConnection) {
+    dbConnection = connectDB().catch((error) => {
+      dbConnection = null;
+      throw error;
     });
-  } catch (error) {
-    console.error("Failed to start server:", error);
-    process.exit(1);
   }
+
+  return dbConnection;
 };
 
-startServer();
+module.exports = async (req, res) => {
+  try {
+    await connectDatabase();
+    return app(req, res);
+  } catch (error) {
+    console.error("Application startup failed:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};

@@ -1,6 +1,6 @@
 const refreshAccessToken = require("../services/refreshTokenService");
 
-const handleRefreshToken = (req, res) => {
+const handleRefreshToken = async (req, res) => {
   try {
     const { refreshToken } = req.body;
 
@@ -11,7 +11,7 @@ const handleRefreshToken = (req, res) => {
       });
     }
 
-    const result = refreshAccessToken(refreshToken);
+    const result = await refreshAccessToken(refreshToken);
 
     if (result.success) {
       return res.status(200).json(result);

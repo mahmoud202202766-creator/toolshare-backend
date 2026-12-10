@@ -1,6 +1,7 @@
-const refreshTokens = require("../data/refreshTokens");
+const crypto = require("crypto");
+const RefreshToken = require("../models/RefreshToken");
 
-const logoutUser = (token) => {
+const logoutUser = async (token) => {
   if (typeof token !== "string" || !token.trim()) {
     return {
       success: false,
@@ -8,16 +9,18 @@ const logoutUser = (token) => {
     };
   }
 
-  const index = refreshTokens.indexOf(token);
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
 
-  if (index === -1) {
+  const deletedToken = await RefreshToken.findOneAndDelete({
+    tokenHash,
+  });
+
+  if (!deletedToken) {
     return {
       success: false,
       message: "Invalid refresh token",
     };
   }
-
-  refreshTokens.splice(index, 1);
 
   return {
     success: true,

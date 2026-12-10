@@ -1,45 +1,47 @@
-const payments = require("../data/payments");
-const bookings = require("../data/bookings");
-const tools = require("../data/tools");
+const mongoose = require("mongoose");
 
-let nextPaymentId = 1;
+const Payment = require("../models/Payment");
+const Booking = require("../models/Booking");
+const Tool = require("../models/Tool");
 
 const ACTIVE_PAYMENT_STATUSES = ["creating", "pending", "creation_unknown"];
 
 const FINAL_PAYMENT_STATUSES = ["paid", "failed"];
 
 const createPayment = async (bookingId, renterId, billingData = {}) => {
-  const id = Number(bookingId);
-
-  if (!Number.isSafeInteger(id) || id <= 0) {
+  // 1. Validate booking ID.
+  if (!mongoose.isValidObjectId(bookingId)) {
     return { error: "Invalid booking ID", status: 400 };
   }
 
-  const booking = bookings.find((item) => item.id === id);
+  // 2. Find booking.
+  const booking = await Booking.findById(bookingId);
 
   if (!booking) {
     return { error: "Booking not found", status: 404 };
   }
 
-  if (booking.renterId !== renterId) {
+  // 3. Check booking ownership.
+  if (booking.renterId.toString() !== renterId.toString()) {
     return {
       error: "You are not allowed to pay for this booking",
       status: 403,
     };
   }
 
-  if (booking.status !== "pending") {
+  // 4. Only accepted bookings can be paid.
+  if (booking.status !== "accepted") {
     return {
-      error: "Only pending bookings can be paid",
+      error: "Only accepted bookings can be paid",
       status: 400,
     };
   }
 
-  const existingPayment = payments.find(
-    (payment) =>
-      payment.bookingId === id &&
-      ACTIVE_PAYMENT_STATUSES.includes(payment.status),
-  );
+  // 5. Prevent duplicate active or successful payments.
+  const existingPayment = await Payment.findOne({
+    bookingId: booking._id,
+    status: { $in: [...ACTIVE_PAYMENT_STATUSES, "paid"] },
+  });
 
   if (existingPayment) {
     const messages = {
@@ -56,12 +58,14 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
     };
   }
 
-  const tool = tools.find((item) => item.id === booking.toolId);
+  // 6. Find the booked tool.
+  const tool = await Tool.findById(booking.toolId);
 
   if (!tool) {
     return { error: "Tool not found", status: 404 };
   }
 
+  // 7. Validate billing data.
   if (
     !billingData ||
     typeof billingData !== "object" ||
@@ -89,12 +93,14 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
     };
   }
 
+  // 8. Calculate payment amount.
   const amountCents = Math.round(Number(booking.totalPrice) * 100);
 
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
     return { error: "Invalid booking amount", status: 400 };
   }
 
+  // 9. Read Paymob environment variables.
   const {
     PAYMOB_SECRET_KEY,
     PAYMOB_PUBLIC_KEY,
@@ -127,29 +133,55 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
 
   const currency = process.env.PAYMOB_CURRENCY || "EGP";
 
-  const payment = {
-    id: nextPaymentId++,
-    bookingId: booking.id,
-    renterId,
-    ownerId: booking.ownerId,
-    amount: amountCents / 100,
-    amountCents,
-    currency,
-    status: "creating",
-    paymobOrderId: null,
-    paymobIntentionId: null,
-    paymobTransactionId: null,
-    createdAt: new Date().toISOString(),
-    paidAt: null,
-  };
+  // 10. Create payment record in MongoDB.
+  let payment;
 
-  // Reserve the payment before contacting Paymob.
-  // This prevents simultaneous payment creation requests.
-  payments.push(payment);
+  try {
+    payment = await Payment.create({
+      bookingId: booking._id,
+      renterId: booking.renterId,
+      ownerId: booking.ownerId,
+      amount: amountCents / 100,
+      amountCents,
+      currency,
+      status: "creating",
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      const existingPayment = await Payment.findOne({
+        bookingId: booking._id,
+        status: { $in: [...ACTIVE_PAYMENT_STATUSES, "paid"] },
+      });
 
+      if (existingPayment?.status === "paid") {
+        return {
+          error: "This booking has already been paid",
+          status: 409,
+        };
+      }
+
+      if (existingPayment?.status === "creation_unknown") {
+        return {
+          error:
+            "Payment creation status is unknown. Please check Paymob before retrying",
+          status: 409,
+        };
+      }
+
+      return {
+        error: "A payment attempt is already in progress",
+        status: 409,
+      };
+    }
+
+    throw error;
+  }
+
+  // 11. Prepare optional billing fields.
   const optionalBillingValue = (value, fallback = "NA") =>
     typeof value === "string" && value.trim() ? value.trim() : fallback;
 
+  // 12. Prepare Paymob intention request.
   const requestBody = {
     amount: amountCents,
     currency,
@@ -159,7 +191,7 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
       {
         name: tool.title,
         amount: amountCents,
-        description: `ToolShare booking #${booking.id}`,
+        description: `ToolShare booking #${booking._id}`,
         quantity: 1,
       },
     ],
@@ -178,7 +210,7 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
       state: optionalBillingValue(billingData.state),
     },
 
-    special_reference: `toolshare-booking-${booking.id}-payment-${payment.id}`,
+    special_reference: `toolshare-booking-${booking._id}-payment-${payment._id}`,
 
     notification_url: PAYMOB_NOTIFICATION_URL,
 
@@ -187,11 +219,12 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
     }),
 
     extras: {
-      payment_id: payment.id,
-      booking_id: booking.id,
+      payment_id: payment._id.toString(),
+      booking_id: booking._id.toString(),
     },
   };
 
+  // 13. Send intention request to Paymob.
   try {
     const response = await fetch("https://accept.paymob.com/v1/intention/", {
       method: "POST",
@@ -208,6 +241,7 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
       result = await response.json();
     } catch {
       payment.status = "creation_unknown";
+      await payment.save();
 
       return {
         error: "Paymob returned an invalid response",
@@ -219,6 +253,7 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
       console.error("Paymob intention error:", result);
 
       payment.status = "failed";
+      await payment.save();
 
       return {
         error: "Failed to create Paymob payment intention",
@@ -226,6 +261,7 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
       };
     }
 
+    // 14. Validate Paymob response.
     const orderId = Number(result.intention_order_id);
 
     if (
@@ -237,6 +273,7 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
       console.error("Invalid Paymob response:", result);
 
       payment.status = "creation_unknown";
+      await payment.save();
 
       return {
         error: "Invalid response received from Paymob",
@@ -244,25 +281,28 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
       };
     }
 
+    // 15. Update payment with Paymob information.
     payment.paymobOrderId = orderId;
-    payment.paymobIntentionId = result.id;
+    payment.paymobIntentionId = String(result.id);
     payment.status = "pending";
 
+    await payment.save();
+
+    // 16. Generate checkout URL.
     const checkoutUrl = new URL("https://accept.paymob.com/unifiedcheckout/");
 
     checkoutUrl.searchParams.set("publicKey", PAYMOB_PUBLIC_KEY);
     checkoutUrl.searchParams.set("clientSecret", result.client_secret);
 
     return {
-      payment: { ...payment },
+      payment,
       checkoutUrl: checkoutUrl.toString(),
     };
   } catch (error) {
     console.error("Paymob connection error:", error);
 
-    // Paymob might have received the request.
-    // Do not automatically create another intention.
     payment.status = "creation_unknown";
+    await payment.save();
 
     return {
       error:
@@ -272,14 +312,18 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
   }
 };
 
-const getMyPayments = (renterId) => {
-  return payments
-    .filter((payment) => payment.renterId === renterId)
-    .map((payment) => ({ ...payment }));
+// Get payments belonging to the authenticated renter.
+const getMyPayments = async (renterId) => {
+  return Payment.find({ renterId }).sort({ createdAt: -1 });
 };
 
-const handlePaymobWebhook = (transaction) => {
-  if (!transaction || typeof transaction !== "object") {
+// Process Paymob webhook.
+const handlePaymobWebhook = async (transaction) => {
+  if (
+    !transaction ||
+    typeof transaction !== "object" ||
+    Array.isArray(transaction)
+  ) {
     return {
       error: "Invalid transaction data",
       status: 400,
@@ -301,7 +345,10 @@ const handlePaymobWebhook = (transaction) => {
     };
   }
 
-  const payment = payments.find((item) => item.paymobOrderId === orderId);
+  // 1. Find payment by Paymob order ID.
+  const payment = await Payment.findOne({
+    paymobOrderId: orderId,
+  });
 
   if (!payment) {
     return {
@@ -310,6 +357,7 @@ const handlePaymobWebhook = (transaction) => {
     };
   }
 
+  // 2. Verify payment details.
   if (
     Number(transaction.integration_id) !==
       Number(process.env.PAYMOB_INTEGRATION_ID) ||
@@ -322,7 +370,7 @@ const handlePaymobWebhook = (transaction) => {
     };
   }
 
-  // Ignore the same transaction if it was already processed.
+  // 3. Ignore duplicate webhook for the same transaction.
   if (payment.paymobTransactionId === transactionId) {
     return {
       success: true,
@@ -330,7 +378,7 @@ const handlePaymobWebhook = (transaction) => {
     };
   }
 
-  // A final payment status cannot be overwritten.
+  // 4. Do not overwrite a final payment status.
   if (FINAL_PAYMENT_STATUSES.includes(payment.status)) {
     return {
       success: true,
@@ -338,7 +386,7 @@ const handlePaymobWebhook = (transaction) => {
     };
   }
 
-  // Only process final Paymob transaction results.
+  // 5. Only process final transaction results.
   if (transaction.pending === true) {
     return {
       success: true,
@@ -348,7 +396,7 @@ const handlePaymobWebhook = (transaction) => {
 
   if (transaction.success === true && transaction.pending === false) {
     payment.status = "paid";
-    payment.paidAt = new Date().toISOString();
+    payment.paidAt = new Date();
     payment.paymobTransactionId = transactionId;
   } else if (transaction.success === false && transaction.pending === false) {
     payment.status = "failed";
@@ -359,6 +407,8 @@ const handlePaymobWebhook = (transaction) => {
       status: 400,
     };
   }
+
+  await payment.save();
 
   return {
     success: true,

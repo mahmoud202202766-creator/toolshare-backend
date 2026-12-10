@@ -1,42 +1,49 @@
-const tools = require("../data/tools");
-const bookings = require("../data/bookings");
-const reviews = require("../data/reviews");
+const Tool = require("../models/Tool");
+const Booking = require("../models/Booking");
+const Review = require("../models/Review");
 
-const getOwnerDashboard = (ownerId) => {
-  const ownerTools = tools.filter((tool) => tool.ownerId === ownerId);
+const getOwnerDashboard = async (ownerId) => {
+  const ownerTools = await Tool.find({ ownerId });
+
   const totalTools = ownerTools.length;
+
   const activeTools = ownerTools.filter(
-    (ownerTool) => ownerTool.isActive === true,
+    (tool) => tool.isActive === true,
   ).length;
+
   const inactiveTools = ownerTools.filter(
-    (ownerTool) => ownerTool.isActive === false,
+    (tool) => tool.isActive === false,
   ).length;
 
-  const ownerBookings = bookings.filter(
-    (booking) => booking.ownerId === ownerId,
-  );
+  const ownerBookings = await Booking.find({ ownerId });
+
   const totalBookings = ownerBookings.length;
+
   const pending = ownerBookings.filter(
-    (ownerBooking) => ownerBooking.status === "pending",
+    (booking) => booking.status === "pending",
   ).length;
+
   const accepted = ownerBookings.filter(
-    (ownerBooking) => ownerBooking.status === "accepted",
+    (booking) => booking.status === "accepted",
   ).length;
+
   const rejected = ownerBookings.filter(
-    (ownerBooking) => ownerBooking.status === "rejected",
+    (booking) => booking.status === "rejected",
   ).length;
+
   const completed = ownerBookings.filter(
-    (ownerBooking) => ownerBooking.status === "completed",
+    (booking) => booking.status === "completed",
   ).length;
+
   const cancelled = ownerBookings.filter(
-    (ownerBooking) => ownerBooking.status === "cancelled",
+    (booking) => booking.status === "cancelled",
   ).length;
 
-  const ownerToolIds = ownerTools.map((tool) => tool.id);
+  const ownerToolIds = ownerTools.map((tool) => tool._id);
 
-  const ownerReviews = reviews.filter((review) =>
-    ownerToolIds.includes(review.toolId),
-  );
+  const ownerReviews = await Review.find({
+    toolId: { $in: ownerToolIds },
+  });
 
   const totalReviews = ownerReviews.length;
 

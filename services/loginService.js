@@ -1,7 +1,8 @@
-const users = require("../data/users");
+const User = require("../models/User");
+const RefreshToken = require("../models/RefreshToken");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const refreshTokens = require("../data/refreshTokens");
+const crypto = require("crypto");
 
 const loginUser = async (userData) => {
   if (!userData || typeof userData !== "object" || Array.isArray(userData)) {
@@ -31,7 +32,9 @@ const loginUser = async (userData) => {
 
   const normalizedEmail = email.trim().toLowerCase();
 
-  const existingUser = users.find((user) => user.email === normalizedEmail);
+  const existingUser = await User.findOne({
+    email: normalizedEmail,
+  }).select("+password");
 
   if (!existingUser) {
     return {
@@ -49,19 +52,28 @@ const loginUser = async (userData) => {
     };
   }
 
-  const accessToken = jwt.sign(
-    { id: existingUser.id },
-    process.env.JWT_SECRET,
-    { expiresIn: "15m" },
-  );
+  const userId = existingUser._id.toString();
+
+  const accessToken = jwt.sign({ id: userId }, process.env.JWT_SECRET, {
+    expiresIn: "15m",
+  });
 
   const refreshToken = jwt.sign(
-    { id: existingUser.id },
+    { id: userId },
     process.env.REFRESH_TOKEN_SECRET,
     { expiresIn: "7d" },
   );
 
-  refreshTokens.push(refreshToken);
+  const tokenHash = crypto
+    .createHash("sha256")
+    .update(refreshToken)
+    .digest("hex");
+
+  await RefreshToken.create({
+    tokenHash,
+    user: existingUser._id,
+    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+  });
 
   return {
     success: true,
@@ -69,7 +81,7 @@ const loginUser = async (userData) => {
     accessToken,
     refreshToken,
     user: {
-      id: existingUser.id,
+      id: userId,
       name: existingUser.name,
       email: existingUser.email,
     },

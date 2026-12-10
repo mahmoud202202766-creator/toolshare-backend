@@ -1,12 +1,8 @@
-const tools = require("../data/tools");
+const mongoose = require("mongoose");
+const Tool = require("../models/Tool");
 
-// Generate the next ID without reusing IDs after deletion.
-let nextToolId =
-  tools.reduce((maxId, tool) => Math.max(maxId, Number(tool.id) || 0), 0) + 1;
-
-const createTool = (toolData, ownerId) => {
-  const newTool = {
-    id: nextToolId++,
+const createTool = async (toolData, ownerId) => {
+  const newTool = await Tool.create({
     title: toolData.title.trim(),
     description: toolData.description.trim(),
     category: toolData.category.trim(),
@@ -14,14 +10,12 @@ const createTool = (toolData, ownerId) => {
     images: toolData.images ?? [],
     ownerId,
     isActive: true,
-  };
-
-  tools.push(newTool);
+  });
 
   return newTool;
 };
 
-const getAllTools = (
+const getAllTools = async (
   search,
   category,
   minPrice,
@@ -30,19 +24,34 @@ const getAllTools = (
   page = 1,
   limit = 10,
 ) => {
-  const result = tools.filter((tool) => {
-    return (
-      (!search || tool.title.toLowerCase().includes(search.toLowerCase())) &&
-      (!category || tool.category.toLowerCase() === category.toLowerCase()) &&
-      (minPrice === undefined || tool.pricePerDay >= Number(minPrice)) &&
-      (maxPrice === undefined || tool.pricePerDay <= Number(maxPrice))
-    );
-  });
+  const filter = {};
 
-  if (sort === "asc") {
-    result.sort((a, b) => a.pricePerDay - b.pricePerDay);
-  } else if (sort === "desc") {
-    result.sort((a, b) => b.pricePerDay - a.pricePerDay);
+  if (search) {
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    filter.title = {
+      $regex: escapedSearch,
+      $options: "i",
+    };
+  }
+
+  if (category) {
+    filter.category = {
+      $regex: `^${category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+      $options: "i",
+    };
+  }
+
+  if (minPrice !== undefined || maxPrice !== undefined) {
+    filter.pricePerDay = {};
+
+    if (minPrice !== undefined) {
+      filter.pricePerDay.$gte = Number(minPrice);
+    }
+
+    if (maxPrice !== undefined) {
+      filter.pricePerDay.$lte = Number(maxPrice);
+    }
   }
 
   const currentPage = Number(page);
@@ -57,36 +66,50 @@ const getAllTools = (
     return [];
   }
 
-  const start = (currentPage - 1) * itemsPerPage;
-  const end = start + itemsPerPage;
+  const sortOption = {};
 
-  return result.slice(start, end);
+  if (sort === "asc") {
+    sortOption.pricePerDay = 1;
+  } else if (sort === "desc") {
+    sortOption.pricePerDay = -1;
+  }
+
+  const start = (currentPage - 1) * itemsPerPage;
+
+  return await Tool.find(filter)
+    .sort(sortOption)
+    .skip(start)
+    .limit(itemsPerPage);
 };
 
-const getTool = (reqParams) => {
-  const id = Number(reqParams.id);
+const getTool = async (reqParams) => {
+  const id = reqParams.id;
 
-  if (!Number.isSafeInteger(id) || id <= 0) {
+  if (!mongoose.isValidObjectId(id)) {
     return null;
   }
 
-  return tools.find((tool) => tool.id === id) || null;
+  return await Tool.findById(id);
 };
 
-const getMyTools = (userId) => {
-  return tools.filter((tool) => tool.ownerId === userId);
+const getMyTools = async (userId) => {
+  return await Tool.find({
+    ownerId: userId,
+  });
 };
 
-const updateTool = (toolId, userId, toolData) => {
-  const id = Number(toolId);
+const updateTool = async (toolId, userId, toolData) => {
+  if (!mongoose.isValidObjectId(toolId)) {
+    return null;
+  }
 
-  const tool = tools.find((item) => item.id === id);
+  const tool = await Tool.findById(toolId);
 
   if (!tool) {
     return null;
   }
 
-  if (tool.ownerId !== userId) {
+  if (tool.ownerId.toString() !== userId) {
     return false;
   }
 
@@ -96,43 +119,51 @@ const updateTool = (toolId, userId, toolData) => {
   tool.pricePerDay = toolData.pricePerDay;
   tool.images = toolData.images ?? [];
 
+  await tool.save();
+
   return tool;
 };
 
-const updateToolActive = (toolId, activeState, userId) => {
-  const id = Number(toolId);
+const updateToolActive = async (toolId, activeState, userId) => {
+  if (!mongoose.isValidObjectId(toolId)) {
+    return null;
+  }
 
-  const tool = tools.find((item) => item.id === id);
+  const tool = await Tool.findById(toolId);
 
   if (!tool) {
     return null;
   }
 
-  if (tool.ownerId !== userId) {
+  if (tool.ownerId.toString() !== userId) {
     return false;
   }
 
   tool.isActive = activeState;
 
+  await tool.save();
+
   return tool;
 };
 
-const deleteTool = (toolId, userId) => {
-  const id = Number(toolId);
-
-  const index = tools.findIndex((tool) => tool.id === id);
-
-  if (index === -1) {
+const deleteTool = async (toolId, userId) => {
+  if (!mongoose.isValidObjectId(toolId)) {
     return null;
   }
 
-  const tool = tools[index];
+  const tool = await Tool.findById(toolId);
 
-  if (tool.ownerId !== userId) {
+  if (!tool) {
+    return null;
+  }
+
+  if (tool.ownerId.toString() !== userId) {
     return false;
   }
 
-  tools.splice(index, 1);
+  await Tool.deleteOne({
+    _id: tool._id,
+  });
 
   return tool;
 };

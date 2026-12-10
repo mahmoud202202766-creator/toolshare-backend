@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
 
 const verifyToken = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -31,7 +32,12 @@ const verifyToken = (req, res, next) => {
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    if (!decoded || typeof decoded !== "object" || !decoded.id) {
+    if (
+      !decoded ||
+      typeof decoded !== "object" ||
+      !decoded.id ||
+      !mongoose.isValidObjectId(decoded.id)
+    ) {
       return res.status(401).json({
         success: false,
         message: "Invalid token payload",

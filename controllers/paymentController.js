@@ -38,9 +38,9 @@ const handleCreatePayment = async (req, res) => {
   }
 };
 
-const handleGetMyPayments = (req, res) => {
+const handleGetMyPayments = async (req, res) => {
   try {
-    const payments = getMyPayments(req.user.id);
+    const payments = await getMyPayments(req.user.id);
 
     return res.status(200).json({
       success: true,
@@ -57,7 +57,7 @@ const handleGetMyPayments = (req, res) => {
   }
 };
 
-const handlePaymobWebhook = (req, res) => {
+const handlePaymobWebhook = async (req, res) => {
   try {
     const transaction = req.body?.obj;
     const receivedHmac = req.query.hmac;
@@ -69,7 +69,7 @@ const handlePaymobWebhook = (req, res) => {
       });
     }
 
-    const result = processPaymobWebhook(transaction);
+    const result = await processPaymobWebhook(transaction);
 
     if (result.error) {
       return res.status(result.status).json({

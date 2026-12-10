@@ -1,15 +1,10 @@
-const bookings = require("../data/bookings");
-const reviews = require("../data/reviews");
-const tools = require("../data/tools");
+const mongoose = require("mongoose");
 
-// Generate unique review IDs.
-let nextReviewId =
-  reviews.reduce(
-    (maxId, review) => Math.max(maxId, Number(review.id) || 0),
-    0,
-  ) + 1;
+const Review = require("../models/Review");
+const Booking = require("../models/Booking");
+const Tool = require("../models/Tool");
 
-const createReview = (reviewData, renterId) => {
+const createReview = async (reviewData, renterId) => {
   if (
     !reviewData ||
     typeof reviewData !== "object" ||
@@ -39,19 +34,19 @@ const createReview = (reviewData, renterId) => {
     return false;
   }
 
-  const bookingId = Number(reviewData.bookingId);
+  const { bookingId } = reviewData;
 
-  if (!Number.isSafeInteger(bookingId) || bookingId <= 0) {
+  if (!mongoose.isValidObjectId(bookingId)) {
     return false;
   }
 
-  const booking = bookings.find((booking) => booking.id === bookingId);
+  const booking = await Booking.findById(bookingId);
 
   if (!booking) {
     return null;
   }
 
-  if (booking.renterId !== renterId) {
+  if (booking.renterId.toString() !== renterId.toString()) {
     return false;
   }
 
@@ -59,43 +54,43 @@ const createReview = (reviewData, renterId) => {
     return false;
   }
 
-  const alreadyReviewed = reviews.some(
-    (review) => review.bookingId === bookingId,
-  );
+  const alreadyReviewed = await Review.exists({ bookingId });
 
   if (alreadyReviewed) {
     return false;
   }
 
-  const newReview = {
-    id: nextReviewId++,
-    bookingId,
-    toolId: booking.toolId,
-    renterId,
-    rating: reviewData.rating,
-    comment,
-    createdAt: new Date().toISOString(),
-  };
+  try {
+    const newReview = await Review.create({
+      bookingId: booking._id,
+      toolId: booking.toolId,
+      renterId,
+      rating: reviewData.rating,
+      comment,
+    });
 
-  reviews.push(newReview);
+    return newReview;
+  } catch (error) {
+    if (error.code === 11000) {
+      return false;
+    }
 
-  return newReview;
+    throw error;
+  }
 };
 
-const getToolReviews = (toolId) => {
-  const id = Number(toolId);
-
-  if (!Number.isSafeInteger(id) || id <= 0) {
+const getToolReviews = async (toolId) => {
+  if (!mongoose.isValidObjectId(toolId)) {
     return null;
   }
 
-  const tool = tools.find((tool) => tool.id === id);
+  const tool = await Tool.findById(toolId);
 
   if (!tool) {
     return null;
   }
 
-  return reviews.filter((review) => review.toolId === id);
+  return Review.find({ toolId }).sort({ createdAt: -1 });
 };
 
 module.exports = {

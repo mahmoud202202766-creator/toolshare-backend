@@ -1,68 +1,69 @@
-const notifications = require("../data/notifications");
+const mongoose = require("mongoose");
 
-let nextNotificationId = 1;
+const Notification = require("../models/Notification");
 
-const createNotification = (userId, title, message, type, relatedId = null) => {
-  const notification = {
-    id: nextNotificationId++,
+const createNotification = async (
+  userId,
+  title,
+  message,
+  type,
+  relatedId = null,
+) => {
+  return Notification.create({
     userId,
     title,
     message,
     type,
     relatedId,
+  });
+};
+
+const getUserNotifications = async (userId) => {
+  return Notification.find({ userId }).sort({ createdAt: -1 });
+};
+
+const getUnreadNotifications = async (userId) => {
+  return Notification.find({
+    userId,
     isRead: false,
-    createdAt: new Date().toISOString(),
-  };
-
-  notifications.push(notification);
-
-  return notification;
+  }).sort({ createdAt: -1 });
 };
 
-const getUserNotifications = (userId) => {
-  return notifications.filter((notification) => notification.userId === userId);
-};
+const markNotificationAsRead = async (notificationId, userId) => {
+  if (!mongoose.isValidObjectId(notificationId)) {
+    return null;
+  }
 
-const getUnreadNotifications = (userId) => {
-  return notifications.filter(
-    (notification) => notification.userId === userId && !notification.isRead,
+  return Notification.findOneAndUpdate(
+    {
+      _id: notificationId,
+      userId,
+    },
+    { isRead: true },
+    { new: true },
   );
 };
 
-const markNotificationAsRead = (notificationId, userId) => {
-  const notification = notifications.find(
-    (notification) =>
-      notification.id === notificationId && notification.userId === userId,
+const markAllNotificationsAsRead = async (userId) => {
+  const result = await Notification.updateMany(
+    { userId, isRead: false },
+    { isRead: true },
   );
 
-  if (!notification) return null;
-
-  notification.isRead = true;
-
-  return notification;
+  return result.modifiedCount;
 };
 
-const markAllNotificationsAsRead = (userId) => {
-  const userNotifications = getUserNotifications(userId);
+const deleteNotification = async (notificationId, userId) => {
+  if (!mongoose.isValidObjectId(notificationId)) {
+    return false;
+  }
 
-  userNotifications.forEach((notification) => {
-    notification.isRead = true;
+  const result = await Notification.findOneAndDelete({
+    _id: notificationId,
+    userId,
   });
 
-  return userNotifications;
-};
-
-const deleteNotification = (notificationId, userId) => {
-  const index = notifications.findIndex(
-    (notification) =>
-      notification.id === notificationId && notification.userId === userId,
-  );
-
-  if (index === -1) return false;
-
-  notifications.splice(index, 1);
-
-  return true;
+  return Boolean(result);
 };
 
 module.exports = {

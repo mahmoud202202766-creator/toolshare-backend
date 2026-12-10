@@ -1,8 +1,11 @@
 const jwt = require("jsonwebtoken");
-const users = require("../data/users");
-const refreshTokens = require("../data/refreshTokens");
+const crypto = require("crypto");
 
-const refreshAccessToken = (token) => {
+const User = require("../models/User");
+const RefreshToken = require("../models/RefreshToken");
+const mongoose = require("mongoose");
+
+const refreshAccessToken = async (token) => {
   if (typeof token !== "string" || !token.trim()) {
     return {
       success: false,
@@ -12,13 +15,6 @@ const refreshAccessToken = (token) => {
 
   if (!process.env.REFRESH_TOKEN_SECRET || !process.env.JWT_SECRET) {
     throw new Error("JWT secrets are not configured");
-  }
-
-  if (!refreshTokens.includes(token)) {
-    return {
-      success: false,
-      message: "Invalid refresh token",
-    };
   }
 
   let decoded;
@@ -32,17 +28,32 @@ const refreshAccessToken = (token) => {
     };
   }
 
-  if (!decoded || !decoded.id) {
+  if (!decoded || !decoded.id || !mongoose.isValidObjectId(decoded.id)) {
     return {
       success: false,
       message: "Invalid refresh token payload",
     };
   }
 
-  const user = users.find((user) => user.id === decoded.id);
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+
+  const storedToken = await RefreshToken.findOne({
+    tokenHash,
+    user: decoded.id,
+    expiresAt: { $gt: new Date() },
+  });
+
+  if (!storedToken) {
+    return {
+      success: false,
+      message: "Invalid refresh token",
+    };
+  }
+
+  const user = await User.findById(decoded.id);
 
   if (!user) {
-    refreshTokens.splice(refreshTokens.indexOf(token), 1);
+    await RefreshToken.deleteOne({ _id: storedToken._id });
 
     return {
       success: false,
@@ -50,9 +61,11 @@ const refreshAccessToken = (token) => {
     };
   }
 
-  const newAccessToken = jwt.sign({ id: user.id }, process.env.JWT_SECRET, {
-    expiresIn: "15m",
-  });
+  const newAccessToken = jwt.sign(
+    { id: user._id.toString() },
+    process.env.JWT_SECRET,
+    { expiresIn: "15m" },
+  );
 
   return {
     success: true,

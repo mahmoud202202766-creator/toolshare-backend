@@ -1,37 +1,49 @@
-const bookings = require("../data/bookings");
-const tools = require("../data/tools");
+
+const mongoose = require("mongoose");
+
+const Booking = require("../models/Booking");
+const Tool = require("../models/Tool");
+const Payment = require("../models/Payment");
 
 const { createNotification } = require("./notificationService");
-
-// Generate unique booking IDs.
-let nextBookingId =
-  bookings.reduce(
-    (maxId, booking) => Math.max(maxId, Number(booking.id) || 0),
-    0,
-  ) + 1;
 
 const isValidDate = (date) => {
   return !Number.isNaN(date.getTime());
 };
 
-const createBooking = (bookingData, renterId) => {
-  const id = Number(bookingData.toolId);
-
-  if (!Number.isSafeInteger(id) || id <= 0) {
+const createBooking = async (bookingData, renterId) => {
+  if (
+    !bookingData ||
+    typeof bookingData !== "object" ||
+    Array.isArray(bookingData)
+  ) {
     return false;
   }
 
-  const tool = tools.find((tool) => tool.id === id);
+  const { toolId, startDate, endDate } = bookingData;
 
-  if (!tool) return null;
-  if (!tool.isActive) return false;
+  if (!mongoose.isValidObjectId(toolId)) {
+    return false;
+  }
+
+  const tool = await Tool.findById(toolId);
+
+  if (!tool) {
+    return null;
+  }
+
+  if (!tool.isActive) {
+    return false;
+  }
 
   const ownerId = tool.ownerId;
 
-  if (renterId === ownerId) return false;
+  if (ownerId.toString() === renterId.toString()) {
+    return false;
+  }
 
-  const start = new Date(bookingData.startDate);
-  const end = new Date(bookingData.endDate);
+  const start = new Date(startDate);
+  const end = new Date(endDate);
 
   if (!isValidDate(start) || !isValidDate(end)) {
     return false;
@@ -43,49 +55,46 @@ const createBooking = (bookingData, renterId) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  if (startDay < today) return false;
-  if (end <= start) return false;
+  if (startDay < today) {
+    return false;
+  }
 
-  const hasOverlap = bookings.some((booking) => {
-    const oldStart = new Date(booking.startDate);
-    const oldEnd = new Date(booking.endDate);
+  if (end <= start) {
+    return false;
+  }
 
-    return (
-      booking.toolId === id &&
-      booking.status === "accepted" &&
-      start < oldEnd &&
-      end > oldStart
-    );
+  const hasOverlap = await Booking.exists({
+    toolId: tool._id,
+    status: "accepted",
+    startDate: { $lt: end },
+    endDate: { $gt: start },
   });
 
-  if (hasOverlap) return false;
+  if (hasOverlap) {
+    return false;
+  }
 
   const totalDays = (end - start) / (1000 * 60 * 60 * 24);
 
-  const newBooking = {
-    id: nextBookingId++,
-    toolId: id,
+  const newBooking = await Booking.create({
+    toolId: tool._id,
     renterId,
     ownerId,
-    startDate: bookingData.startDate,
-    endDate: bookingData.endDate,
+    startDate: start,
+    endDate: end,
     totalDays,
     pricePerDay: tool.pricePerDay,
     totalPrice: tool.pricePerDay * totalDays,
     status: "pending",
-    createdAt: new Date().toISOString(),
-  };
+  });
 
-  bookings.push(newBooking);
-
-  // Notification failure should not undo the booking.
   try {
-    createNotification(
+    await createNotification(
       ownerId,
       "New Booking",
       `You received a new booking request for ${tool.title}`,
       "booking",
-      newBooking.id,
+      newBooking._id.toString()
     );
   } catch (error) {
     console.error("Failed to create booking notification:", error);
@@ -94,30 +103,36 @@ const createBooking = (bookingData, renterId) => {
   return newBooking;
 };
 
-const getMyBookings = (renterId) => {
-  return bookings.filter((booking) => booking.renterId === renterId);
+const getMyBookings = async (renterId) => {
+  return Booking.find({ renterId }).sort({ createdAt: -1 });
 };
 
-const getIncomingBookings = (userId) => {
-  return bookings.filter((booking) => booking.ownerId === userId);
+const getIncomingBookings = async (userId) => {
+  return Booking.find({ ownerId: userId }).sort({ createdAt: -1 });
 };
 
-const updateBookingStatus = (bookingId, userId, newStatus) => {
-  const id = Number(bookingId);
-
-  if (!Number.isSafeInteger(id) || id <= 0) {
+const updateBookingStatus = async (bookingId, userId, newStatus) => {
+  if (!mongoose.isValidObjectId(bookingId)) {
     return false;
   }
 
-  const booking = bookings.find((booking) => booking.id === id);
+  const booking = await Booking.findById(bookingId);
 
-  if (!booking) return null;
-  if (booking.ownerId !== userId) return false;
+  if (!booking) {
+    return null;
+  }
+
+  if (booking.ownerId.toString() !== userId.toString()) {
+    return false;
+  }
 
   const allowedStatuses = ["accepted", "rejected", "completed"];
 
-  if (!allowedStatuses.includes(newStatus)) return false;
+  if (!allowedStatuses.includes(newStatus)) {
+    return false;
+  }
 
+  // Pending bookings can only be accepted or rejected.
   if (
     booking.status === "pending" &&
     newStatus !== "accepted" &&
@@ -126,32 +141,46 @@ const updateBookingStatus = (bookingId, userId, newStatus) => {
     return false;
   }
 
+  // Accepted bookings can only be completed.
   if (booking.status === "accepted" && newStatus !== "completed") {
     return false;
   }
 
-  // Check overlapping bookings before accepting.
-  if (newStatus === "accepted") {
-    const start = new Date(booking.startDate);
-    const end = new Date(booking.endDate);
-
-    const hasOverlap = bookings.some((otherBooking) => {
-      const oldStart = new Date(otherBooking.startDate);
-      const oldEnd = new Date(otherBooking.endDate);
-
-      return (
-        otherBooking.id !== booking.id &&
-        otherBooking.toolId === booking.toolId &&
-        otherBooking.status === "accepted" &&
-        start < oldEnd &&
-        end > oldStart
-      );
+  // Completion requires successful payment.
+  if (booking.status === "accepted" && newStatus === "completed") {
+    const payment = await Payment.findOne({
+      bookingId: booking._id,
+      status: "paid",
     });
 
-    if (hasOverlap) return false;
+    if (!payment) {
+      return false;
+    }
+
+    // Completion is not allowed before the booking end date.
+    if (booking.endDate > new Date()) {
+      return false;
+    }
+  }
+
+  // Check overlapping bookings before accepting.
+  if (newStatus === "accepted") {
+    const hasOverlap = await Booking.exists({
+      _id: { $ne: booking._id },
+      toolId: booking.toolId,
+      status: "accepted",
+      startDate: { $lt: booking.endDate },
+      endDate: { $gt: booking.startDate },
+    });
+
+    if (hasOverlap) {
+      return false;
+    }
   }
 
   booking.status = newStatus;
+
+  await booking.save();
 
   const notificationMessages = {
     accepted: {
@@ -171,12 +200,12 @@ const updateBookingStatus = (bookingId, userId, newStatus) => {
   const notification = notificationMessages[newStatus];
 
   try {
-    createNotification(
+    await createNotification(
       booking.renterId,
       notification.title,
       notification.message,
       "booking",
-      booking.id,
+      booking._id.toString()
     );
   } catch (error) {
     console.error("Failed to create booking notification:", error);
@@ -185,28 +214,37 @@ const updateBookingStatus = (bookingId, userId, newStatus) => {
   return booking;
 };
 
-const cancelBooking = (bookingId, renterId) => {
-  const id = Number(bookingId);
-
-  if (!Number.isSafeInteger(id) || id <= 0) {
+const cancelBooking = async (bookingId, renterId) => {
+  if (!mongoose.isValidObjectId(bookingId)) {
     return false;
   }
 
-  const booking = bookings.find((booking) => booking.id === id);
+  const booking = await Booking.findById(bookingId);
 
-  if (!booking) return null;
-  if (booking.renterId !== renterId) return false;
-  if (booking.status !== "pending") return false;
+  if (!booking) {
+    return null;
+  }
+
+  if (booking.renterId.toString() !== renterId.toString()) {
+    return false;
+  }
+
+  // Only pending bookings can be cancelled.
+  if (booking.status !== "pending") {
+    return false;
+  }
 
   booking.status = "cancelled";
 
+  await booking.save();
+
   try {
-    createNotification(
+    await createNotification(
       booking.ownerId,
       "Booking Cancelled",
       "A renter has cancelled their booking request",
       "booking",
-      booking.id,
+      booking._id.toString()
     );
   } catch (error) {
     console.error("Failed to create booking notification:", error);

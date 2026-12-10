@@ -1,7 +1,5 @@
-const users = require("../data/users");
+const User = require("../models/User");
 const bcrypt = require("bcrypt");
-
-let nextUserId = users.reduce((maxId, user) => Math.max(maxId, user.id), 0) + 1;
 
 const registerUser = async (userData) => {
   if (!userData || typeof userData !== "object" || Array.isArray(userData)) {
@@ -39,7 +37,9 @@ const registerUser = async (userData) => {
     };
   }
 
-  const existingUser = users.find((user) => user.email === normalizedEmail);
+  const existingUser = await User.findOne({
+    email: normalizedEmail,
+  });
 
   if (existingUser) {
     return {
@@ -50,24 +50,32 @@ const registerUser = async (userData) => {
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
-  const newUser = {
-    id: nextUserId++,
-    name: normalizedName,
-    email: normalizedEmail,
-    password: hashedPassword,
-  };
+  try {
+    const newUser = await User.create({
+      name: normalizedName,
+      email: normalizedEmail,
+      password: hashedPassword,
+    });
 
-  users.push(newUser);
+    return {
+      success: true,
+      message: "User registered successfully",
+      user: {
+        id: newUser._id,
+        name: newUser.name,
+        email: newUser.email,
+      },
+    };
+  } catch (error) {
+    if (error.code === 11000) {
+      return {
+        success: false,
+        message: "Email already exists",
+      };
+    }
 
-  return {
-    success: true,
-    message: "User registered successfully",
-    user: {
-      id: newUser.id,
-      name: newUser.name,
-      email: newUser.email,
-    },
-  };
+    throw error;
+  }
 };
 
 module.exports = registerUser;

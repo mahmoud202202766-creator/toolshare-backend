@@ -6,8 +6,8 @@ const {
   cancelBooking: cancelBookingService,
 } = require("../services/bookingService");
 
-const createBooking = (req, res) => {
-  const result = createBookingService(req.body, req.user.id);
+const createBooking = async (req, res) => {
+  const result = await createBookingService(req.body, req.user.id);
 
   if (result === null) {
     return res.status(404).json({
@@ -30,24 +30,26 @@ const createBooking = (req, res) => {
   });
 };
 
-const getMyBookings = (req, res) => {
-  const result = getMyBookingsService(req.user.id);
+const getMyBookings = async (req, res) => {
+  const result = await getMyBookingsService(req.user.id);
+
   return res.status(200).json({
     success: true,
     bookings: result,
   });
 };
 
-const getIncomingBookings = (req, res) => {
-  const result = getIncomingBookingsService(req.user.id);
-  res.status(200).json({
+const getIncomingBookings = async (req, res) => {
+  const result = await getIncomingBookingsService(req.user.id);
+
+  return res.status(200).json({
     success: true,
     bookings: result,
   });
 };
 
-const updateBookingStatus = (req, res) => {
-  const result = updateBookingStatusService(
+const updateBookingStatus = async (req, res) => {
+  const result = await updateBookingStatusService(
     req.params.id,
     req.user.id,
     req.body.status,
@@ -74,8 +76,8 @@ const updateBookingStatus = (req, res) => {
   });
 };
 
-const cancelBooking = (req, res) => {
-  const result = cancelBookingService(req.params.id, req.user.id);
+const cancelBooking = async (req, res) => {
+  const result = await cancelBookingService(req.params.id, req.user.id);
 
   if (result === null) {
     return res.status(404).json({
@@ -97,6 +99,7 @@ const cancelBooking = (req, res) => {
     booking: result,
   });
 };
+
 module.exports = {
   createBooking,
   getMyBookings,

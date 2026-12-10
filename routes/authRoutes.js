@@ -1,7 +1,7 @@
 const express = require("express");
-const users = require("../data/users");
-
 const router = express.Router();
+
+const User = require("../models/User");
 
 const handleRegister = require("../controllers/authController");
 const handleLogin = require("../controllers/loginController");
@@ -15,9 +15,9 @@ router.post("/register", handleRegister);
 router.post("/login", handleLogin);
 
 // Get current authenticated user
-router.get("/me", verifyToken, (req, res) => {
+router.get("/me", verifyToken, async (req, res) => {
   try {
-    const user = users.find((item) => item.id === req.user.id);
+    const user = await User.findById(req.user.id);
 
     if (!user) {
       return res.status(404).json({
@@ -28,7 +28,7 @@ router.get("/me", verifyToken, (req, res) => {
 
     return res.status(200).json({
       success: true,
-      id: user.id,
+      id: user._id,
       name: user.name,
       email: user.email,
     });

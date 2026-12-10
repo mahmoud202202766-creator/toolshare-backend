@@ -1,7 +1,6 @@
-
 const logoutUser = require("../services/logoutService");
 
-const handleLogout = (req, res) => {
+const handleLogout = async (req, res) => {
   try {
     const { refreshToken } = req.body;
 
@@ -12,7 +11,7 @@ const handleLogout = (req, res) => {
       });
     }
 
-    const result = logoutUser(refreshToken);
+    const result = await logoutUser(refreshToken);
 
     if (result.success) {
       return res.status(200).json(result);

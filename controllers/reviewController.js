@@ -3,8 +3,9 @@ const {
   getToolReviews: getToolReviewsService,
 } = require("../services/reviewService");
 
-const createReview = (req, res) => {
-  const result = createReviewService(req.body, req.user.id);
+const createReview = async (req, res) => {
+  const result = await createReviewService(req.body, req.user.id);
+
   if (result === null) {
     return res.status(404).json({
       success: false,
@@ -26,14 +27,16 @@ const createReview = (req, res) => {
   });
 };
 
-const getToolReviews = (req, res) => {
-  const result = getToolReviewsService(req.params.toolId);
+const getToolReviews = async (req, res) => {
+  const result = await getToolReviewsService(req.params.toolId);
+
   if (result === null) {
     return res.status(404).json({
       success: false,
       message: "tool not found",
     });
   }
+
   return res.status(200).json({
     success: true,
     reviews: result,

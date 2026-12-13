@@ -49,6 +49,10 @@ const paymentSchema = new mongoose.Schema(
       type: Number,
       default: null,
     },
+    checkoutUrl: {
+      type: String,
+      default: null,
+    },
     paidAt: {
       type: Date,
       default: null,

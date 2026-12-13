@@ -90,7 +90,16 @@ const getToolReviews = async (toolId) => {
     return null;
   }
 
-  return Review.find({ toolId }).sort({ createdAt: -1 });
+  const reviews = await Review.find({ toolId })
+    .populate("renterId", "name")
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return reviews.map((review) => ({
+    ...review,
+    renterId: review.renterId?._id?.toString() ?? review.renterId?.toString(),
+    reviewerName: review.renterId?.name || "Verified renter",
+  }));
 };
 
 module.exports = {

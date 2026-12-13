@@ -2,8 +2,14 @@ const express = require("express");
 const router = express.Router();
 
 const User = require("../models/User");
+const { formatAuthUser } = require("../services/authService");
 
-const handleRegister = require("../controllers/authController");
+const {
+  handleRegister,
+  handleUpdateProfile,
+  handleForgotPassword,
+  handleResetPassword,
+} = require("../controllers/authController");
 const handleLogin = require("../controllers/loginController");
 const { handleRefreshToken } = require("../controllers/refreshTokenController");
 const handleLogout = require("../controllers/logoutController");
@@ -13,6 +19,10 @@ const verifyToken = require("../middleware/verifyToken");
 router.post("/register", handleRegister);
 
 router.post("/login", handleLogin);
+
+router.post("/forgot-password", handleForgotPassword);
+
+router.post("/reset-password", handleResetPassword);
 
 // Get current authenticated user
 router.get("/me", verifyToken, async (req, res) => {
@@ -28,9 +38,7 @@ router.get("/me", verifyToken, async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      id: user._id,
-      name: user.name,
-      email: user.email,
+      ...formatAuthUser(user),
     });
   } catch (error) {
     console.error("Get current user error:", error);
@@ -41,6 +49,8 @@ router.get("/me", verifyToken, async (req, res) => {
     });
   }
 });
+
+router.put("/me", verifyToken, handleUpdateProfile);
 
 router.post("/refresh", handleRefreshToken);
 

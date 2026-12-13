@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Payment = require("../models/Payment");
 const Booking = require("../models/Booking");
 const Tool = require("../models/Tool");
+const { createNotification } = require("./notificationService");
 
 const ACTIVE_PAYMENT_STATUSES = ["creating", "pending", "creation_unknown"];
 
@@ -44,6 +45,14 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
   });
 
   if (existingPayment) {
+    if (existingPayment.status === "pending" && existingPayment.checkoutUrl) {
+      return {
+        payment: existingPayment,
+        checkoutUrl: existingPayment.checkoutUrl,
+        reused: true,
+      };
+    }
+
     const messages = {
       paid: "This booking has already been paid",
       creation_unknown:
@@ -281,22 +290,22 @@ const createPayment = async (bookingId, renterId, billingData = {}) => {
       };
     }
 
-    // 15. Update payment with Paymob information.
-    payment.paymobOrderId = orderId;
-    payment.paymobIntentionId = String(result.id);
-    payment.status = "pending";
-
-    await payment.save();
-
-    // 16. Generate checkout URL.
+    // 15. Generate checkout URL and update payment with Paymob information.
     const checkoutUrl = new URL("https://accept.paymob.com/unifiedcheckout/");
 
     checkoutUrl.searchParams.set("publicKey", PAYMOB_PUBLIC_KEY);
     checkoutUrl.searchParams.set("clientSecret", result.client_secret);
 
+    payment.paymobOrderId = orderId;
+    payment.paymobIntentionId = String(result.id);
+    payment.checkoutUrl = checkoutUrl.toString();
+    payment.status = "pending";
+
+    await payment.save();
+
     return {
       payment,
-      checkoutUrl: checkoutUrl.toString(),
+      checkoutUrl: payment.checkoutUrl,
     };
   } catch (error) {
     console.error("Paymob connection error:", error);
@@ -409,6 +418,27 @@ const handlePaymobWebhook = async (transaction) => {
   }
 
   await payment.save();
+
+  if (payment.status === "paid") {
+    try {
+      await createNotification(
+        payment.renterId,
+        "Payment Successful",
+        "Your ToolShare booking payment was successful",
+        "payment",
+        payment.bookingId.toString(),
+      );
+      await createNotification(
+        payment.ownerId,
+        "Payment Received",
+        "A renter has completed payment for your tool booking",
+        "payment",
+        payment.bookingId.toString(),
+      );
+    } catch (error) {
+      console.error("Failed to create payment notification:", error);
+    }
+  }
 
   return {
     success: true,

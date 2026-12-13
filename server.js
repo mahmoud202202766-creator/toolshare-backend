@@ -16,7 +16,7 @@ const connectDatabase = async () => {
   return dbConnection;
 };
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   try {
     await connectDatabase();
     return app(req, res);
@@ -28,3 +28,19 @@ module.exports = async (req, res) => {
     });
   }
 };
+
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
+  connectDatabase()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`ToolShare API server listening on port ${PORT}`);
+      });
+    })
+    .catch((error) => {
+      console.error("Failed to start server:", error);
+      process.exit(1);
+    });
+}
+
+module.exports = handler;

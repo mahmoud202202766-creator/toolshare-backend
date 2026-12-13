@@ -3,6 +3,7 @@ const RefreshToken = require("../models/RefreshToken");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
+const { formatAuthUser } = require("./authService");
 
 const loginUser = async (userData) => {
   if (!userData || typeof userData !== "object" || Array.isArray(userData)) {
@@ -80,11 +81,7 @@ const loginUser = async (userData) => {
     message: "Login successful",
     accessToken,
     refreshToken,
-    user: {
-      id: userId,
-      name: existingUser.name,
-      email: existingUser.email,
-    },
+    user: formatAuthUser(existingUser),
   };
 };
 

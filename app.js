@@ -10,7 +10,7 @@ const paymentRoutes = require("./routes/paymentRoutes");
 const app = express();
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "3mb" }));
 
 app.get("/", (req, res) => {
   res.json({
@@ -25,4 +25,28 @@ app.use("/reviews", reviewRoutes);
 app.use("/owner/dashboard", dashboardRoutes);
 app.use("/notifications", notificationRoutes);
 app.use("/payments", paymentRoutes);
+
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "Route not found",
+  });
+});
+
+app.use((error, req, res, next) => {
+  console.error("Unhandled API error:", error);
+
+  if (error.type === "entity.too.large") {
+    return res.status(413).json({
+      success: false,
+      message: "Request payload is too large",
+    });
+  }
+
+  return res.status(error.status || 500).json({
+    success: false,
+    message: error.message || "Internal server error",
+  });
+});
+
 module.exports = app;

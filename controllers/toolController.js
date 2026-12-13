@@ -25,7 +25,12 @@ const isValidToolData = (data) => {
     data.pricePerDay > 0 &&
     (data.images === undefined ||
       (Array.isArray(data.images) &&
-        data.images.every((image) => typeof image === "string")))
+        data.images.every((image) => typeof image === "string"))) &&
+    (data.location === undefined || typeof data.location === "string") &&
+    (data.condition === undefined ||
+      ["New", "Like New", "Good", "Fair"].includes(data.condition)) &&
+    (data.availabilityStatus === undefined ||
+      ["Available", "Rented", "Unavailable"].includes(data.availabilityStatus))
   );
 };
 
@@ -61,14 +66,25 @@ const createTool = async (req, res) => {
 
 const getAllTools = async (req, res) => {
   try {
-    const { minPrice, maxPrice, page, limit, search, category, sort } =
-      req.query;
+    const {
+      minPrice,
+      maxPrice,
+      page,
+      limit,
+      search,
+      category,
+      sort,
+      location,
+      condition,
+      startDate,
+      endDate,
+    } = req.query;
 
     const invalidPrice =
       (minPrice !== undefined &&
-        (!Number.isFinite(Number(minPrice)) || Number(minPrice) <= 0)) ||
+        (!Number.isFinite(Number(minPrice)) || Number(minPrice) < 0)) ||
       (maxPrice !== undefined &&
-        (!Number.isFinite(Number(maxPrice)) || Number(maxPrice) <= 0));
+        (!Number.isFinite(Number(maxPrice)) || Number(maxPrice) < 0));
 
     const invalidPagination =
       (page !== undefined &&
@@ -79,6 +95,10 @@ const getAllTools = async (req, res) => {
     const invalidFilters =
       (search !== undefined && typeof search !== "string") ||
       (category !== undefined && typeof category !== "string") ||
+      (location !== undefined && typeof location !== "string") ||
+      (condition !== undefined && typeof condition !== "string") ||
+      (startDate !== undefined && typeof startDate !== "string") ||
+      (endDate !== undefined && typeof endDate !== "string") ||
       (sort !== undefined && !["asc", "desc"].includes(sort));
 
     if (
@@ -103,6 +123,10 @@ const getAllTools = async (req, res) => {
       sort,
       page,
       limit,
+      location,
+      condition,
+      startDate,
+      endDate,
     );
 
     return res.status(200).json({

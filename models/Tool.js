@@ -31,6 +31,24 @@ const toolSchema = new mongoose.Schema(
       default: [],
     },
 
+    location: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    condition: {
+      type: String,
+      enum: ["New", "Like New", "Good", "Fair"],
+      default: "Good",
+    },
+
+    availabilityStatus: {
+      type: String,
+      enum: ["Available", "Rented", "Unavailable"],
+      default: "Available",
+    },
+
     ownerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

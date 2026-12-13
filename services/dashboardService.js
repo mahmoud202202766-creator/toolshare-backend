@@ -1,9 +1,10 @@
 const Tool = require("../models/Tool");
 const Booking = require("../models/Booking");
 const Review = require("../models/Review");
+const Payment = require("../models/Payment");
 
 const getOwnerDashboard = async (ownerId) => {
-  const ownerTools = await Tool.find({ ownerId });
+  const ownerTools = await Tool.find({ ownerId }).lean();
 
   const totalTools = ownerTools.length;
 
@@ -15,7 +16,16 @@ const getOwnerDashboard = async (ownerId) => {
     (tool) => tool.isActive === false,
   ).length;
 
-  const ownerBookings = await Booking.find({ ownerId });
+  const [ownerBookings, paidPayments] = await Promise.all([
+    Booking.find({ ownerId }).lean(),
+    Payment.find({ ownerId, status: "paid" })
+      .select("bookingId amount")
+      .lean(),
+  ]);
+
+  const paidBookingIds = new Set(
+    paidPayments.map((payment) => payment.bookingId.toString()),
+  );
 
   const totalBookings = ownerBookings.length;
 
@@ -39,11 +49,22 @@ const getOwnerDashboard = async (ownerId) => {
     (booking) => booking.status === "cancelled",
   ).length;
 
+  const paidOrCompleted = ownerBookings.filter(
+    (booking) =>
+      booking.status === "completed" ||
+      (booking.status === "accepted" &&
+        paidBookingIds.has(booking._id.toString())),
+  ).length;
+
+  const revenue = Number(
+    paidPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0).toFixed(2),
+  );
+
   const ownerToolIds = ownerTools.map((tool) => tool._id);
 
   const ownerReviews = await Review.find({
     toolId: { $in: ownerToolIds },
-  });
+  }).lean();
 
   const totalReviews = ownerReviews.length;
 
@@ -68,11 +89,14 @@ const getOwnerDashboard = async (ownerId) => {
       rejected,
       completed,
       cancelled,
+      paid: paidBookingIds.size,
+      paidOrCompleted,
     },
     reviews: {
       total: totalReviews,
       averageRating,
     },
+    revenue,
   };
 };
 

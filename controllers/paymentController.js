@@ -22,9 +22,11 @@ const handleCreatePayment = async (req, res) => {
       });
     }
 
-    return res.status(201).json({
+    return res.status(result.reused ? 200 : 201).json({
       success: true,
-      message: "Payment intention created successfully",
+      message: result.reused
+        ? "Resuming existing payment session"
+        : "Payment intention created successfully",
       payment: result.payment,
       checkoutUrl: result.checkoutUrl,
     });
